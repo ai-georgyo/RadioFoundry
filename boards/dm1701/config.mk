@@ -45,6 +45,10 @@ CONFIG_M17_BERT ?= n
 # configuration
 MAXIMAL_SKIP += M17_SIG M17_AES M17_SCRAMBLER M17_BERT
 MAXIMAL_VARS += CONFIG_M17=n
+# flash: with M17 off, the code M17 shares with the other modes (the air layer, the messages and heard rows, the DSP
+# and crypto libraries) still left the maximal image over the app region: Italian, off by default, stays out of it as
+# French does (2026-11-30)
+MAXIMAL_SKIP += LANG_IT
 # flash: the web pages stored without gzip are about 19 KB larger. With M17 off (the default) that image fits, so ci
 # builds it; beside M17 alone it is 33,000 B over the app region (2026-11-23): turning M17 on by default here also needs
 # BOARD_REQUIRED += NET_HTTP_GZIP, measured again

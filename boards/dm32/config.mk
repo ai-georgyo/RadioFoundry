@@ -47,6 +47,9 @@ BOARD_UNSUPPORTED += NAND_STORAGE	# the data flash is SPI NOR, GD25Q128 class (d
 # keeps them all
 MAXIMAL_VARS := CONFIG_M17_SIG=n CONFIG_M17_AES=n CONFIG_M17_SCRAMBLER=n CONFIG_M17_BERT=n CONFIG_HEARD_LIST=n \
 	CONFIG_M17_PACKET=n CONFIG_M17=n
+# flash: the web pages stored without gzip are about 19 KB larger: beside M17 with every part and the reflector client
+# that image is 1,236 B over the code space (2026-11-30), so ci builds no configuration without NET_HTTP_GZIP here
+BOARD_REQUIRED += NET_HTTP_GZIP
 # What the hardware can do but this radio's driver or glue doesn't yet (docs/build-config.md, "Unsupported, not
 # written, unconfirmed"): off by default, and off in ci's maximal configuration too
 BOARD_NOT_WRITTEN += VOX	# no hal_power_t.mic_level hook yet
