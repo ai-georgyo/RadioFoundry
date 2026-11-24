@@ -59,9 +59,10 @@ Requests: `radio_req_scan(cmd)` with stop, zone, VFO, dual, cancel, nuisance or 
 tuned channel or frequency is the core view's as usual.
 
 - **Zone scan** visits the current zone's channels in order, from the one it started on, skipping empty positions and
-  channels marked "zone skip" in the codeplug. FM, DMR, P25 and NXDN channels mix freely: each stop tunes the
-  channel as a channel change would (P25, NXDN: the engine starts there). Left out: parked channels, P25 trunked
-  channels, and NXDN channels at a rate the board can't receive ([p25.md](p25.md) 7.1, [nxdn.md](nxdn.md) 6.4).
+  channels marked "zone skip" in the codeplug. FM, DMR, P25, NXDN and M17 channels mix freely: each stop tunes the
+  channel as a channel change would (P25, NXDN, M17: the engine starts there). Left out: parked channels, P25 trunked
+  channels, NXDN channels at a rate the board can't receive, and M17 channels where the board receives no M17
+  ([p25.md](p25.md) 7.1, [nxdn.md](nxdn.md) 6.4, [m17.md](m17.md) 17).
 - **VFO scan** steps the VFO frequency by its step from `lo` to `hi` and wraps. Without a range it sweeps the board
   band the VFO frequency is in. Both ends must be in one band, at least one step apart.
 - **Dual watch** alternates between two channels, skip flags ignored (2.1). `radio_req_scan_dual(pos)` (the debug
@@ -83,9 +84,10 @@ its LC included) the probe lasts up to 1.5 s: a call already in progress is take
 next complete superframe at best and the one after it when the modem's sticky LC equals this call's (about 1.1 s from
 the retune). Each DMR stop on a new frequency restarts the modem's receiver, so it searches from the retune and not on the
 last transmitter's slot timing ([gotchas](gotchas.md) 17.2). A call known not to be for us (another talkgroup) ends
-the probe. P25 and NXDN stops read a carrier as DMR does, probe up to 700 ms for a call of the channel's NAC or RAN,
-up to 1.5 s while its squelch waits for a field (a late entry's talk group or group), hold on a call that plays and
-move on from one that doesn't ([p25.md](p25.md) 7.1). Digital monitor on when a zone or VFO scan starts (the hear-all latch, [dmr-voice.md](dmr-voice.md) 1) stays on
+the probe. P25, NXDN and M17 stops read a carrier as DMR does, probe up to 700 ms for a call of the channel's NAC,
+RAN or CAN, up to 1.5 s while its squelch waits for a field (a late entry's talk group or group, an M17 late joiner's
+TYPE), hold on a call that plays and move on from one that doesn't ([p25.md](p25.md) 7.1). An M17 call joined mid-way
+plays from its TYPE on; its caller shows once the LICH has brought the addresses. Digital monitor on when a zone or VFO scan starts (the hear-all latch, [dmr-voice.md](dmr-voice.md) 1) stays on
 at every stop (`hear_all_latch` in the view), so a call to any talkgroup is played and holds the scan; the channel the
 scan ends on, by STOP, CANCEL or PTT, keeps it latched. Toggling it during the scan turns it on or off for the rest of
 the scan. Dual watch doesn't carry it. Empty channels still move on after the dwell.
@@ -145,10 +147,11 @@ VFO during the watch copies into a VFO the other channel isn't on: the one last 
 dual.sel dual.at`, [debuglink.md 3.7](debuglink.md#37-get_view)); the view's `dual_busy` is `dual.busy`. `radio_get_vfo(index)` returns a VFO's settings while something else is tuned (a VFO pane). Built without `CONFIG_DUAL_WATCH`
 only the debug link's dual watch is left: two channels of the current zone, and PTT ends it as it ends any scan.
 
-A P25 or NXDN channel (a stored one, or the VFO in that mode) can be either side. The scan's rules apply to it (2): it
+A P25, NXDN or M17 channel (a stored one, or the VFO in that mode) can be either side. The scan's rules apply to it (2): it
 is one only where the board receives that mode at the channel's rate, never as a trunked channel, and a look there
 starts its engine, probes a carrier for up to 700 ms and holds for a call that plays. The air interface runs one engine
-at a time, so with P25 on one side and NXDN on the other each hop stops one engine and starts the other. The UI
+at a time, so with P25 on one side and NXDN on the other each hop stops one engine and starts the other. M17's key
+check ([m17.md](m17.md) 17) never runs during a scan or dual watch on one receiver. The UI
 refuses a trunked channel (P25 or Tier III) at once; a mode the board can't receive is refused by the radio core, and
 the watch doesn't start. The panes name the mode and show no tone or bandwidth for it, and don't show the caller of a
 P25 or NXDN call.
@@ -172,6 +175,18 @@ so (the debug link's `dual.both`).
 
 `ui_svc_receivers()` is 2 on such a radio, and `ui_svc_dual_rx(pane)` reports each pane's own receiver while the
 second one has its channel: the dual watch screens then show a call on each pane at once.
+
+### 2.3 Stations heard (CONFIG_HEARD_LIST)
+
+The latest stations heard, kept while the radio is on (RAM only), for every mode that adds itself. Code:
+`core/radio/radio_heard.c` (generic), `radio_heard.h`. M17 is its only source so far ([m17.md](m17.md) 17).
+
+| Item | Value |
+|---|---|
+| Size | `RADIO_HEARD_MAX` 8 entries, one per station, newest first; the oldest goes when a new station comes |
+| An entry | the mode, the caller (a mode's address, M17's 48-bit callsign address, or a numeric ID), what it called (all 0xFF: broadcast), the count of its transmissions (saturates at 65535), the signal at its latest, when, and flags: signature verified or failed, encrypted, a position (then latitude and longitude), data instead of voice |
+| Added | at the end of a transmission (M17: an unsigned call at its end, a signed one once its check concluded, or at its end in a build without signatures) |
+| Writers, readers | the radio task adds and clears; any task reads a consistent copy (a sequence count around each write) |
 
 ## 3. FM transmit extras
 
@@ -332,8 +347,9 @@ the debug link's SETTING op 29 sets it in RAM only.
 | with `hal_radio_t.mic_gain` (HR_C7000 boards) | the board's FM level for the channel bandwidth plus (step - 5) x 2 dB, written into the modem's mic gain at each FM transmit start | DMR: the board's DMR level plus the same offset, at each DMR entry and DMR transmit start; the PCM gain is the board's `mic_pcm_db` alone |
 | without it | not changed | the PCM gain is the board's `mic_pcm_db` plus (step - 5) x 2 dB |
 
-**PCM gain.** The mic samples go to DMR's AMBE+2 encoder and P25's IMBE encoder (`ambeVoiceSetMicGainQ8` and
-`p25VoiceSetMicGainQ8`, both pushed by `radio_set_mic_gain` with the same gain, the DMR column above) through a gain
+**PCM gain.** The mic samples go to DMR's AMBE+2 encoder, P25's IMBE encoder and M17's Codec 2 encoder
+(`ambeVoiceSetMicGainQ8`, `p25VoiceSetMicGainQ8` and `m17_voice_set_mic_gain_q8`, all pushed by `radio_set_mic_gain`
+with the same gain, the DMR column above) through a gain
 with a peak limiter (`core/dsp/miclimit.h`): one gain a
 20 ms block, never more than the set gain, never so much that the block's peak passes 28000 (about -1.4 dBFS). It
 falls at once and recovers by 0.5 dB a block. At 0 dB nothing is applied, so a board at its own level encodes the
@@ -344,7 +360,8 @@ The debug link shows the gain in force (`voice.mic_pcm_db`, the `dmr` section) a
 peak, the encoder's peak after the gain and the limiter's lowest gain in dB (`voice.tx_mic_peak voice.tx_enc_peak
 voice.tx_mic_low_db`). A lowest gain under the set gain means the
 limiter cut: some cut on a shout is expected, a cut on normal speech says the gain is too high.
-P25 has the same pair in its own section: `p25v.tx_mic_peak` (after the gain) and `p25v.tx_mic_low_db`.
+P25 and M17 have the same pair in their own sections: `p25v.tx_mic_peak` (after the gain) and `p25v.tx_mic_low_db`,
+`m17v.tx_mic_peak` and `m17v.tx_mic_low_db`.
 
 The board only stores the offset in the hook; a change takes effect at the next transmission (the PCM gain at the
 next block). On an HR_C7000 radio the register is clamped to 0-42 dB (`hrc7000_mic_db`). The VOX meter reads the same
@@ -464,11 +481,12 @@ leaves that stream running until the radio leaves DMR, so most beeps on a DMR ch
 amplifier isn't ready for (more than one lead-in block, below) gets the same lead-in as silence mixed in with the speaker
 routed; otherwise its tone starts in the first block. A beep mixed while the radio transmits (the talk permit, which
 sounds once the voice is on air) reaches the microphone through the air: a handheld's speaker sits next to the mic. The
-voice layer mutes the mic for those blocks (`ambeVoiceSetMicGate`, `p25VoiceSetMicGate`, with `beep_mic_echo`): from
+voice layer mutes the mic for those blocks (`ambeVoiceSetMicGate`, `p25VoiceSetMicGate`, `m17_voice_set_mic_gate`,
+with `beep_mic_echo`): from
 the block after the first mixed one until `BEEP_ECHO_BLOCKS` (3, 60 ms) after the last, the encoder gets silence, so
 the beep never goes on air with the voice. The stream's delay from a speaker block to the mic block that hears it is
-two blocks. `voice.tx_mic_muted` (DMR, `dmr` section) and `p25v.tx_mic_muted` count the muted blocks of the latest
-transmission. Signaling tones sent on air and the test signal replace the mic and are not muted, nor is a host audio
+two blocks. `voice.tx_mic_muted` (DMR, `dmr` section), `p25v.tx_mic_muted` and `m17v.tx_mic_muted` count the muted
+blocks of the latest transmission. Signaling tones sent on air and the test signal replace the mic and are not muted, nor is a host audio
 session's DMR audio ([usb-audio.md](usb-audio.md)), which never hears the speaker. DMR on a board whose
 audio path drops the speaker's audio while DMR is on air (`hal_audio_t.speaker_blocked`) has no gate: its speaker
 sounds nothing while DMR transmits. A board with a second speaker output (4.4) keeps the gate, held also while that
