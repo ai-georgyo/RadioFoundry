@@ -14,6 +14,7 @@
 #include "board.h"
 #include "hal_time.h"
 #include "radio/radio.h"
+#include "radio/radio_air_modes.h"	// radio_mode_key: the channel's mode as /status names it
 #include "codeplug/codeplug.h"
 #include "ui/gfx.h"
 #include "debuglink/dl_fmt.h"
@@ -137,7 +138,7 @@ void http_status_json(dl_text_t *t)
 	dl_text(t, ",\"channel_number\":%u,\"channel\":", v->channel_number);
 	dl_json_str(t, ch->name);
 	dl_text(t, ",\"rx_hz\":%u,\"tx_hz\":%u,\"mode\":\"%s\",\"bw\":\"%s\",\"power\":", (unsigned)ch->rx_hz,
-		(unsigned)ch->tx_hz, (ch->mode == RADIO_MODE_DMR) ? "dmr" : "fm", (ch->bw == RADIO_BW_25K) ? "25" : "12.5");
+		(unsigned)ch->tx_hz, radio_mode_key(ch->mode), (ch->bw == RADIO_BW_25K) ? "25" : "12.5");
 	dl_json_str(t, pw);
 	dl_text(t, ",\"rssi_dbm\":%d,\"squelch\":%u", v->rssi_dbm, v->squelch);
 	if (board_has_battery()) {	// a radio without a battery leaves both fields out

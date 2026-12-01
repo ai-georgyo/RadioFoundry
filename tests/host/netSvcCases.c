@@ -21,6 +21,11 @@
 #include "ui/ui.h"
 #include "input/input.h"
 #include "net/webctl.h"
+#include "radio/radio_air_modes.h"
+
+// An air mode's row (the Makefile builds the table with -DRADIO_AIR_TEST_ROW=net_air_row): /status names a channel's
+// mode by it
+const radio_air_mode_t net_air_row = { .mode = RADIO_MODE_M17, .key = "m17", .name = "M17" };
 #include "aprs/aprs.h"
 #include "net/aprsis.h"
 #include "position/position.h"
@@ -1463,6 +1468,9 @@ static void test_webctl_ctl(void)
 	fake_view.ch.mode = RADIO_MODE_FM;
 	run_for(300);
 	CHECK(ws_find(&a, &at, "\"mode\":\"fm\"", m, sizeof m));
+	fake_view.ch.mode = RADIO_MODE_M17;	// an air mode is named by its row (net_air_row), never as FM
+	run_for(300);
+	CHECK(ws_find(&a, &at, "\"mode\":\"m17\"", m, sizeof m));
 	fake_view.ch.mode = RADIO_MODE_DMR;
 	fake_view.dmr.target_id = 0;
 	run_for(300);

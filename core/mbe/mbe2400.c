@@ -14,7 +14,7 @@
 #include <string.h>
 #include "mbe2400.h"
 #include "mbe2400_q.h"
-#include "mbe_dsp.h"
+#include "../dsp/dsp.h"
 #include "mbe_est.h"
 #include "../dsp/fxp.h"
 
@@ -25,12 +25,12 @@
 #define B0_UNVOICED	90		// the pitch code of a frame with no pitch: 108 Hz, 36 harmonics
 #define A_FLOOR		(16 * 2048)	// log2 Q11: the quantizer holds every harmonic within 96 dB of the frame's loudest
 
-static int32_t cos_turn(uint32_t unit, int num) { return mbe_cos_i(unit * (uint32_t)num); }
+static int32_t cos_turn(uint32_t unit, int num) { return dsp_cos_i(unit * (uint32_t)num); }
 
 uint32_t mbe2400_w0(int b0)
 {
 	// f0 = 2^(-4.311767578125 - 0.021336 (b0 - 1)) of the sample rate: the exponent of 2^32 f0, Q20, to Q11
-	return (uint32_t)mbe_exp2_q11((29033216 - 22372 * (b0 - 1) + 256) >> 9);
+	return (uint32_t)dsp_exp2_q11((29033216 - 22372 * (b0 - 1) + 256) >> 9);
 }
 
 int mbe2400_pitch_harmonics(int b0) { return mbe2400_L[b0]; }
@@ -45,7 +45,7 @@ static int code_of_log(int32_t lw)
 }
 
 // the code nearest a period in quarter samples: w0 = 2^34 / period4
-static int code_of(int period4) { return code_of_log(34 * 2048 - mbe_log2_q11((uint32_t)period4)); }
+static int code_of(int period4) { return code_of_log(34 * 2048 - dsp_log2_q11((uint32_t)period4)); }
 static const mbe_grid_t grid = { code_of, mbe2400_w0, MBE2400_PITCHES, 78 };
 
 void mbe2400_state_reset(mbe2400_state_t *s)
@@ -120,7 +120,7 @@ int mbe2400_unpack(mbe2400_state_t *s, const uint16_t b[MBE2400_FIELDS], mbe_par
 		}
 	}
 	mbe_predict(&s->q, L, RHO, pr);
-	big = gamma - mbe_log2_q11((uint32_t)L) * 16 - sumT / L;
+	big = gamma - dsp_log2_q11((uint32_t)L) * 16 - sumT / L;
 	for (int l = 1; l <= L; l++)
 		p->a[l - 1] = (int16_t)fxp_clamp((T[l] + pr[l] + big + 16) >> 5, -32767, 32767);
 	s->gamma = gamma;
@@ -186,11 +186,11 @@ static int32_t energy(const mbe_params_t *p, int L)
 		if (p->a[l] > amax)
 			amax = p->a[l];
 	for (int l = 0; l < L; l++) {
-		int32_t m = mbe_exp2_q11(p->a[l] - amax + 12 * 2048);	// Q12, at most 2^12
+		int32_t m = dsp_exp2_q11(p->a[l] - amax + 12 * 2048);	// Q12, at most 2^12
 
 		e += (uint32_t)(m * m);					// the loudest adds 2^24; 56 of them stay under 2^30
 	}
-	return 2 * amax + mbe_log2_q11(e | 1u);
+	return 2 * amax + dsp_log2_q11(e | 1u);
 }
 
 // The fields for b0 (in range) and p. noinline: inlined, its arrays (600 B) stay in mbe2400_pack's frame under the
@@ -226,7 +226,7 @@ static void __attribute__((noinline)) quantize(mbe2400_state_t *s, int b0, const
 	mean = sum / L;
 
 	// gain: the frame's mean log amplitude is gamma - log2(L) / 2
-	b[2] = gain_code(mean + mbe_log2_q11((uint32_t)L) * 16 - (s->gamma >> 1));
+	b[2] = gain_code(mean + dsp_log2_q11((uint32_t)L) * 16 - (s->gamma >> 1));
 
 	// the shape: the residual after the prediction, each block's DCT (C_k = 1/J sum r_j cos), and from the first two
 	// terms of each block the pair R_2i-1 = C1 + sqrt 2 C2, R_2i = C1 - sqrt 2 C2. The mean is the gain's

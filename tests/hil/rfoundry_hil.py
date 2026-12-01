@@ -28,7 +28,7 @@ from rfoundry_debug import (DebugLink, DebugLinkError, as_int, find_network_radi
                        APRS_OP_STATUS, DATA_OP_CALL_ALERT, DATA_OP_EMERGENCY, DATA_OP_IP_SEND,
                        DATA_OP_RADIO_CHECK, DATA_OP_SMS, DETOUR, DMR_DATA, KEY, OP_CHANNEL_STEP, OP_CLEAR_TEMP,
                        OP_DMR_FIELDS, OP_NXDN, OP_P25, OP_SETTING, OP_TONE_BURST, OP_VFO, OP_VFO_COPY, OP_VFO_SET,
-                       OP_VFO_STEP, OP_ZONE, OP_ZONE_POS, PTT, RADIO, T3)
+                       OP_VFO_STEP, OP_ZONE, OP_ZONE_POS, PTT, RADIO, T3, OP_M17, M17_BERT_RUN, M17_SMS)
 
 
 # Layer 1 of the TX guard (README.md, "Transmit frequencies"): with --allow-rf, every debug link request that keys the
@@ -61,6 +61,9 @@ def keys_tx(cmd, payload):
             return "channel"
         return None
     if cmd == RADIO and p[:2] == bytes([OP_TONE_BURST, 1]):
+        return "channel"
+    # M17 (op 44): the BERT run on, an SMS (sent once the channel is free)
+    if cmd == RADIO and (p[:3] == bytes([OP_M17, M17_BERT_RUN, 1]) or p[:2] == bytes([OP_M17, M17_SMS])):
         return "channel"
     if cmd == DMR_DATA and p:
         if p[0] in (DATA_OP_SMS, DATA_OP_CALL_ALERT, DATA_OP_RADIO_CHECK, DATA_OP_IP_SEND) or \

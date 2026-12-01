@@ -9,6 +9,9 @@
 #if CONFIG_P25 && CONFIG_IMBE
 #include "p25/p25Voice.h"
 #endif
+#if CONFIG_M17
+#include "m17/m17_voice.h"
+#endif
 
 static volatile uint8_t mic_step = MIC_GAIN_UNITY;
 
@@ -27,6 +30,9 @@ void radio_set_mic_gain(uint8_t step)
 #endif
 #if CONFIG_P25 && CONFIG_IMBE
 	p25VoiceSetMicGainQ8(radio_mic_pcm_q8());
+#endif
+#if CONFIG_M17
+	m17_voice_set_mic_gain_q8(radio_mic_pcm_q8());
 #endif
 }
 
