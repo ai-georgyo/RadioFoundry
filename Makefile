@@ -140,7 +140,8 @@ ifeq ($(CONFIG_NXDN),y)
 CORE_DIRS += core/nxdn
 endif
 ifeq ($(CONFIG_MBE),y)
-CORE_DIRS += core/mbe
+# core/mbe runs on the shared fixed-point DSP (core/dsp)
+CORE_DIRS += core/mbe core/dsp
 endif
 ifeq ($(CONFIG_POSITION),y)
 CORE_DIRS += core/position
